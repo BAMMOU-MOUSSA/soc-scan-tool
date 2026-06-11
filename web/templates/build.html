@@ -1,0 +1,459 @@
+{% extends "base.html" %} {% block title %}Build & Export — SOC Scanner{%
+endblock %} {% block body_class %}page-dense{% endblock %} {% block page_title
+%}Build & Export{% endblock %} {% block page_meta %}<span class="topbar-meta"
+  >Compilation des exécutables et distribution</span
+>{% endblock %} {% block content %}
+<style>
+  .page-head {
+    margin-bottom: 24px;
+  }
+  .page-kicker {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--c-muted);
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .page-title {
+    font-size: 20px;
+    line-height: 1.25;
+    letter-spacing: -0.03em;
+    margin-bottom: 6px;
+    color: var(--c-text);
+  }
+  .page-sub {
+    font-size: 13px;
+    color: var(--c-sub);
+    line-height: 1.5;
+  }
+  .build-layout > * + * {
+    margin-top: 24px;
+  }
+  .build-card-stack > * + * {
+    margin-top: 24px;
+  }
+  .build-terminal-wrap {
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    border: 1px solid var(--c-border);
+    box-shadow: var(--shadow-sm);
+  }
+  .build-download-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .build-download-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .build-download-row > .btn-full {
+    flex: 1;
+    min-width: 0;
+  }
+  .build-delete-form {
+    flex-shrink: 0;
+    display: flex;
+    align-items: stretch;
+  }
+  .build-delete-form .btn {
+    min-width: 40px;
+    justify-content: center;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .build-result-banner {
+    display: none;
+    margin-bottom: 16px;
+    padding: 14px 18px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--c-border);
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .build-result-banner strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .build-result-banner p {
+    margin: 0;
+    color: var(--c-sub);
+  }
+  .build-result-banner .build-result-meta {
+    margin-top: 8px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    color: var(--c-muted);
+  }
+  .terminal-bar-title {
+    font-size: 11px;
+    color: #8888aa;
+    margin-left: 8px;
+    font-family: var(--font-mono);
+  }
+  .terminal-bar-clear {
+    margin-left: auto;
+    min-width: 36px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    color: #8888aa;
+    cursor: pointer;
+    font-size: 13px;
+    border-radius: var(--radius-sm);
+    transition:
+      color var(--dur) var(--ease-out),
+      background var(--dur) var(--ease-out);
+  }
+  .terminal-bar-clear:hover {
+    color: #c4c4dd;
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .terminal-bar-clear:focus-visible {
+    outline: 2px solid #8888aa;
+    outline-offset: 2px;
+  }
+  .build-result-ok {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+  }
+  .build-result-ok strong {
+    color: #15803d;
+  }
+  .build-result-err {
+    background: #fef2f2;
+    border-color: #fecaca;
+  }
+  .build-result-err strong {
+    color: #b91c1c;
+  }
+</style>
+<div class="page-head">
+  <div class="page-kicker">Distribution</div>
+  <h1 class="page-title">Build multi-plateforme</h1>
+  <p class="page-sub">
+    Choisissez la cible, lancez la compilation et récupérez immédiatement les
+    binaires validés.
+  </p>
+</div>
+<div
+  id="build-result-banner"
+  class="build-result-banner"
+  role="status"
+  aria-live="polite"
+></div>
+<div class="grid g-5-7 build-layout">
+  <div class="build-card-stack">
+    <div class="card">
+      <div class="card-header"><i class="bi bi-display"></i> Système cible</div>
+      <div class="grid g3 mb-3" id="os-cards">
+        <div
+          class="os-option {% if bs.windows %}active{% endif %}"
+          id="card-windows"
+          onclick="selectOS('windows')"
+        >
+          <i class="bi bi-windows os-icon-win" aria-hidden="true"></i>
+          <h6>Windows</h6>
+          <p>.exe</p>
+        </div>
+        <div
+          class="os-option {% if bs.linux %}active{% endif %}"
+          id="card-linux"
+          onclick="selectOS('linux')"
+        >
+          <i class="bi bi-ubuntu os-icon-linux" aria-hidden="true"></i>
+          <h6>Linux</h6>
+          <p>WSL</p>
+        </div>
+        <div class="os-option disabled">
+          <i class="bi bi-apple os-icon-macos" aria-hidden="true"></i>
+          <h6>macOS</h6>
+          <p>Bientôt</p>
+        </div>
+      </div>
+
+      <button
+        class="btn btn-primary btn-full"
+        id="btn-build"
+        disabled
+        onclick="startBuild()"
+      >
+        <i class="bi bi-play-fill"></i> Lancer la compilation
+      </button>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <i class="bi bi-download"></i> Téléchargements
+      </div>
+      <div class="build-download-list">
+        {% if bs.windows %}
+        <div class="build-download-row">
+          <a href="/build/download/windows" class="btn btn-ghost btn-full">
+            <i class="bi bi-windows os-icon-win" aria-hidden="true"></i>
+            SOC-Scanner.exe
+          </a>
+          <form
+            method="POST"
+            action="{{ url_for('build_delete', os_target='windows') }}"
+            class="build-delete-form"
+            onsubmit="
+              return confirm(
+                'Confirmer la suppression de SOC-Scanner.exe du dossier dist/ ? Cette action est irréversible.',
+              );
+            "
+          >
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button
+              type="submit"
+              class="btn btn-danger btn-sm"
+              title="Supprimer l'exécutable Windows"
+            >
+              <i class="bi bi-trash"></i>
+            </button>
+          </form>
+        </div>
+        {% else %}
+        <button class="btn btn-ghost btn-full" disabled>
+          <i class="bi bi-windows"></i> SOC-Scanner.exe — non disponible
+        </button>
+        {% endif %} {% if bs.linux %}
+        <div class="build-download-row">
+          <a href="/build/download/linux" class="btn btn-ghost btn-full">
+            <i class="bi bi-ubuntu os-icon-linux" aria-hidden="true"></i>
+            SOC-Scanner-Linux
+          </a>
+          <form
+            method="POST"
+            action="{{ url_for('build_delete', os_target='linux') }}"
+            class="build-delete-form"
+            onsubmit="
+              return confirm(
+                'Confirmer la suppression de SOC-Scanner-Linux du dossier dist/ ? Cette action est irréversible.',
+              );
+            "
+          >
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button
+              type="submit"
+              class="btn btn-danger btn-sm"
+              title="Supprimer le binaire Linux"
+            >
+              <i class="bi bi-trash"></i>
+            </button>
+          </form>
+        </div>
+        {% else %}
+        <button class="btn btn-ghost btn-full" disabled>
+          <i class="bi bi-ubuntu"></i> SOC-Scanner-Linux — non disponible
+        </button>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="build-terminal-wrap">
+      <div class="terminal-bar">
+        <div class="dot dot-r"></div>
+        <div class="dot dot-y"></div>
+        <div class="dot dot-g"></div>
+        <span class="terminal-bar-title">build output</span>
+        <button
+          type="button"
+          class="terminal-bar-clear"
+          onclick="document.getElementById('build-log').textContent = ''"
+          title="Effacer le journal"
+          aria-label="Effacer le journal de build"
+        >
+          <i class="bi bi-trash" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="terminal" id="build-log">
+        Sélectionnez un OS cible puis lancez le build...
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %} {% block scripts %}
+<script>
+  const CSRF_TOKEN = "{{ csrf_token() }}";
+  let selectedOS = null,
+    building = false;
+
+  function escapeHtml(s) {
+    const d = document.createElement("div");
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  function downloadSectionHtml(bs) {
+    const win = bs.windows;
+    const lin = bs.linux;
+    let html = "";
+    if (win) {
+      html +=
+        '<div class="build-download-row">' +
+        '<a href="/build/download/windows" class="btn btn-ghost btn-full">' +
+        '<i class="bi bi-windows os-icon-win" aria-hidden="true"></i> SOC-Scanner.exe</a>' +
+        '<form method="POST" action="/build/delete/windows" class="build-delete-form" onsubmit="return confirm(\'Confirmer la suppression de SOC-Scanner.exe du dossier dist/ ? Cette action est irréversible.\');">' +
+        '<input type="hidden" name="csrf_token" value="' +
+        escapeHtml(CSRF_TOKEN) +
+        '" />' +
+        '<button type="submit" class="btn btn-danger btn-sm" title="Supprimer l\'exécutable Windows">' +
+        '<i class="bi bi-trash"></i></button></form></div>';
+    } else {
+      html +=
+        '<button class="btn btn-ghost btn-full" disabled>' +
+        '<i class="bi bi-windows"></i> SOC-Scanner.exe — non disponible</button>';
+    }
+    if (lin) {
+      html +=
+        '<div class="build-download-row">' +
+        '<a href="/build/download/linux" class="btn btn-ghost btn-full">' +
+        '<i class="bi bi-ubuntu os-icon-linux" aria-hidden="true"></i> SOC-Scanner-Linux</a>' +
+        '<form method="POST" action="/build/delete/linux" class="build-delete-form" onsubmit="return confirm(\'Confirmer la suppression de SOC-Scanner-Linux du dossier dist/ ? Cette action est irréversible.\');">' +
+        '<input type="hidden" name="csrf_token" value="' +
+        escapeHtml(CSRF_TOKEN) +
+        '" />' +
+        '<button type="submit" class="btn btn-danger btn-sm" title="Supprimer le binaire Linux">' +
+        '<i class="bi bi-trash"></i></button></form></div>';
+    } else {
+      html +=
+        '<button class="btn btn-ghost btn-full" disabled>' +
+        '<i class="bi bi-ubuntu"></i> SOC-Scanner-Linux — non disponible</button>';
+    }
+    return html;
+  }
+
+  function hideBuildResultBanner() {
+    const b = document.getElementById("build-result-banner");
+    if (!b) return;
+    b.style.display = "none";
+    b.className = "build-result-banner";
+    b.innerHTML = "";
+  }
+
+  function showBuildResultBanner(payload) {
+    const b = document.getElementById("build-result-banner");
+    if (!b || !payload) return;
+    b.className =
+      "build-result-banner " +
+      (payload.ok ? "build-result-ok" : "build-result-err");
+    let html =
+      "<strong>" +
+      escapeHtml(payload.title || "") +
+      "</strong><p>" +
+      escapeHtml(payload.detail || "") +
+      "</p>";
+    if (payload.code !== undefined && payload.code !== null) {
+      html +=
+        '<div class="build-result-meta">Code de sortie : ' +
+        escapeHtml(String(payload.code)) +
+        "</div>";
+    }
+    b.innerHTML = html;
+    b.style.display = "block";
+    if (window.showUiToast) {
+      window.showUiToast(
+        payload.ok
+          ? "Compilation terminée avec succès."
+          : "Compilation échouée.",
+        payload.ok ? "success" : "danger",
+      );
+    }
+  }
+
+  function refreshDownloadSection() {
+    fetch("/build/status")
+      .then((r) => r.json())
+      .then((bs) => {
+        const el = document.querySelector(".build-download-list");
+        if (el) el.innerHTML = downloadSectionHtml(bs);
+        document.querySelectorAll(".os-option:not(.disabled)").forEach((c) => {
+          c.classList.remove("active");
+        });
+        if (selectedOS) {
+          const card = document.getElementById("card-" + selectedOS);
+          if (card) card.classList.add("active");
+        }
+      })
+      .catch(() => {});
+  }
+
+  function selectOS(os) {
+    selectedOS = os;
+    document
+      .querySelectorAll(".os-option:not(.disabled)")
+      .forEach((c) => c.classList.remove("active"));
+    document.getElementById("card-" + os).classList.add("active");
+    const btn = document.getElementById("btn-build");
+    btn.disabled = false;
+    btn.innerHTML =
+      '<i class="bi bi-play-fill"></i> Compiler pour ' +
+      (os === "windows" ? "Windows" : "Linux");
+  }
+
+  function startBuild() {
+    if (!selectedOS || building) return;
+    building = true;
+    hideBuildResultBanner();
+    const log = document.getElementById("build-log");
+    const btn = document.getElementById("btn-build");
+    log.textContent = "";
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Compilation en cours...';
+    if (window.showUiToast) {
+      window.showUiToast("Build démarré.", "info");
+    }
+
+    const src = new EventSource("/build/run?os=" + selectedOS);
+    let streamFinishedOk = false;
+    src.onmessage = (e) => {
+      if (e.data === "__DONE__") {
+        streamFinishedOk = true;
+        src.close();
+        building = false;
+        btn.disabled = false;
+        btn.innerHTML =
+          '<i class="bi bi-play-fill"></i> Compiler pour ' +
+          (selectedOS === "windows" ? "Windows" : "Linux");
+        log.textContent +=
+          "\n\n— Fin de session de compilation. Journal conservé ci-dessus ; la zone résumé sous le menu reflète le dernier résultat.\n";
+        log.scrollTop = log.scrollHeight;
+        refreshDownloadSection();
+        return;
+      }
+      if (e.data.startsWith("__BUILD_RESULT__:")) {
+        try {
+          const jsonStr = e.data.slice("__BUILD_RESULT__:".length);
+          showBuildResultBanner(JSON.parse(jsonStr));
+        } catch (_) {}
+        return;
+      }
+      log.textContent += e.data + "\n";
+      log.scrollTop = log.scrollHeight;
+    };
+    src.onerror = () => {
+      src.close();
+      if (streamFinishedOk) return;
+      building = false;
+      btn.disabled = false;
+      btn.innerHTML =
+        '<i class="bi bi-play-fill"></i> Compiler pour ' +
+        (selectedOS === "windows" ? "Windows" : "Linux");
+      log.textContent += "\n[connexion interrompue ou erreur réseau]\n";
+      if (window.showUiToast) {
+        window.showUiToast("Erreur de flux build (connexion).", "danger");
+      }
+    };
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,217 @@
+{% extends "base.html" %} {% block title %}Clés RSA — SOC Scanner{% endblock %}
+{% block body_class %}page-dense{% endblock %} {% block page_title %}Clés RSA{%
+endblock %} {% block page_meta %}<span class="topbar-meta"
+  >Cycle de vie des clés de chiffrement</span
+>{% endblock %} {% block content %}
+<style>
+  .page-head {
+    margin-bottom: 24px;
+  }
+  .page-kicker {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--c-muted);
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .page-title {
+    font-size: 20px;
+    line-height: 1.25;
+    letter-spacing: -0.03em;
+    margin-bottom: 6px;
+    color: var(--c-text);
+  }
+  .page-sub {
+    font-size: 13px;
+    color: var(--c-sub);
+    line-height: 1.5;
+  }
+  .keys-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+  .keys-actions-form {
+    flex: 1;
+    min-width: 160px;
+  }
+  .keys-stack > * + * {
+    margin-top: 24px;
+  }
+  .keys-help {
+    margin-top: 24px;
+  }
+</style>
+<div class="page-head">
+  <div class="page-kicker">Cryptographie</div>
+  <h1 class="page-title">Gestion des clés RSA</h1>
+  <p class="page-sub">
+    Supervisez la présence des clés, régénérez la paire si nécessaire et copiez
+    rapidement la clé publique pour la configuration client.
+  </p>
+</div>
+<div class="grid g-5-7">
+  <div class="keys-stack">
+    <div class="card">
+      <div class="card-header">
+        <i class="bi bi-hdd-rack"></i> État des fichiers
+      </div>
+
+      <div class="key-row">
+        <div class="key-row-info">
+          <strong>Clé publique</strong>
+          <span>keys/public.pem</span>
+        </div>
+        {% if ks.public_exists %}
+        <span class="badge badge-green"
+          ><i class="bi bi-check-circle-fill"></i> Présente</span
+        >
+        {% else %}
+        <span class="badge badge-red"
+          ><i class="bi bi-x-circle-fill"></i> Manquante</span
+        >
+        {% endif %}
+      </div>
+
+      <div class="key-row">
+        <div class="key-row-info">
+          <strong>Clé privée</strong>
+          <span>keys/private.pem</span>
+        </div>
+        {% if ks.private_exists %}
+        <span class="badge badge-green"
+          ><i class="bi bi-check-circle-fill"></i> Présente</span
+        >
+        {% else %}
+        <span class="badge badge-red"
+          ><i class="bi bi-x-circle-fill"></i> Manquante</span
+        >
+        {% endif %}
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="keys-actions">
+        <form
+          method="POST"
+          action="{{ url_for('keys_generate') }}"
+          class="keys-actions-form"
+          onsubmit="
+            return confirm(
+              'Confirmer la génération d\'une nouvelle paire de clés RSA ? Les anciennes données chiffrées peuvent devenir indéchiffrables.',
+            );
+          "
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="btn btn-primary btn-full">
+            <i class="bi bi-arrow-clockwise"></i>
+            {% if ks.public_exists %}Régénérer{% else %}Générer{% endif %} la
+            paire RSA-2048
+          </button>
+        </form>
+        <form
+          method="POST"
+          action="{{ url_for('keys_delete') }}"
+          class="keys-actions-form"
+          onsubmit="
+            return confirm(
+              'Confirmer la suppression définitive de public.pem et private.pem ? Cette action est irréversible et les fichiers .enc déjà reçus ne pourront plus être déchiffrés avec cette paire.',
+            );
+          "
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button
+            type="submit"
+            class="btn btn-danger btn-full"
+            {%
+            if
+            not
+            ks.public_exists
+            and
+            not
+            ks.private_exists
+            %}disabled{%
+            endif
+            %}
+          >
+            <i class="bi bi-trash"></i>
+            Supprimer les clés
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card h-full">
+      <div class="card-header flex-between is-compact">
+        <span><i class="bi bi-file-earmark-code"></i> Clé publique</span>
+        {% if ks.public_exists %}
+        <button class="btn btn-ghost btn-sm" id="btn-copy-key">
+          <i class="bi bi-clipboard"></i> Copier la clé
+        </button>
+        {% endif %}
+      </div>
+
+      {% if ks.public_exists %}
+      <div class="code-box" id="pem-content">{{ ks.public_content }}</div>
+      <div class="form-hint mt-1">
+        À intégrer dans
+        <span class="mono text-accent">config.py → PUBLIC_KEY_PEM</span>
+      </div>
+      <a
+        href="{{ url_for('configuration') }}"
+        class="btn btn-ghost btn-sm keys-help"
+      >
+        <i class="bi bi-arrow-right"></i> Ouvrir la configuration
+      </a>
+      {% else %}
+      <div class="empty-state">
+        <i class="bi bi-key"></i>
+        <p>
+          Aucune clé générée.<br />Cliquez sur "Générer" pour créer la paire
+          RSA.
+        </p>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %} {% block scripts %}
+<script>
+  const btn = document.getElementById("btn-copy-key");
+  if (btn) {
+    btn.addEventListener("click", function () {
+      navigator.clipboard
+        .writeText(document.getElementById("pem-content").innerText)
+        .then(() => {
+          if (window.showUiToast) {
+            window.showUiToast(
+              "Clé publique copiée dans le presse-papiers.",
+              "success",
+            );
+          }
+          btn.innerHTML = '<i class="bi bi-check2"></i> Copié';
+          setTimeout(() => {
+            btn.innerHTML = '<i class="bi bi-clipboard"></i> Copier';
+          }, 2000);
+        });
+    });
+  }
+  document.querySelectorAll(".keys-actions-form").forEach((form) => {
+    form.addEventListener("submit", function () {
+      const btn = form.querySelector("button[type='submit']");
+      if (btn && !btn.disabled) {
+        btn.disabled = true;
+        btn.innerHTML =
+          '<span class="spinner" aria-hidden="true"></span> Traitement...';
+      }
+      if (window.showUiToast) {
+        window.showUiToast("Action sur les clés en cours...", "info");
+      }
+    });
+  });
+</script>
+{% endblock %}

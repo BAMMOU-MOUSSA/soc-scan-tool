@@ -1,0 +1,1339 @@
+{% extends "base.html" %} {% block title %}Déchiffrement — SOC Scanner{%
+endblock %} {% block body_class %}page-dense page-decrypt{% endblock %} {% block
+page_title %}Déchiffrement{% endblock %} {% block page_meta %}<span
+  class="topbar-meta"
+  >Analyse technique, inventaire AD et sorties NSE</span
+>{% endblock %} {% block content %}
+<style>
+  .decrypt-stack > * + * {
+    margin-top: 24px;
+  }
+  /* Page déchiffrement : tableau quasi pleine largeur */
+  .decrypt-page-grid {
+    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+    align-items: start;
+  }
+  .decrypt-results-span {
+    grid-column: 1 / -1;
+  }
+  body.page-dense.page-decrypt .content {
+    max-width: none;
+    width: 100%;
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+  @media (max-width: 1200px) {
+    .decrypt-page-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .report-kicker {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--c-muted);
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .report-title {
+    font-size: 20px;
+    line-height: 1.25;
+    letter-spacing: -0.03em;
+    margin-bottom: 6px;
+    color: var(--c-text);
+  }
+  .report-sub {
+    font-size: 13px;
+    color: var(--c-sub);
+    line-height: 1.5;
+    margin-bottom: 16px;
+  }
+  .summary-strip-sticky {
+    position: sticky;
+    top: 68px;
+    z-index: 6;
+    margin-bottom: 16px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .summary-strip-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(140px, 1fr));
+    gap: 10px;
+  }
+  .summary-chip {
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--c-surface) 85%, transparent);
+    padding: 10px 12px;
+  }
+  .summary-chip label {
+    display: block;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--c-muted);
+    margin-bottom: 2px;
+  }
+  .summary-chip strong {
+    font-size: 15px;
+    font-family: var(--font-mono);
+    color: var(--c-text);
+  }
+  .scan-collapsible {
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    background: var(--c-surface);
+  }
+  .scan-collapsible + .scan-collapsible {
+    margin-top: 12px;
+  }
+  .scan-collapsible > summary {
+    list-style: none;
+    cursor: pointer;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--c-sub);
+  }
+  .scan-collapsible > summary::-webkit-details-marker {
+    display: none;
+  }
+  .scan-collapsible[open] > summary {
+    border-bottom: 1px solid var(--c-border);
+  }
+  .scan-collapsible-body {
+    padding: 14px;
+  }
+  .scan-collapsible-meta {
+    font-size: 11px;
+    color: var(--c-muted);
+    font-weight: 500;
+  }
+  .result-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .result-kpi {
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    padding: 10px 12px;
+  }
+  .result-kpi-label {
+    font-size: 11px;
+    color: var(--c-muted);
+    margin-bottom: 2px;
+  }
+  .result-kpi-value {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--c-text);
+    font-family: "JetBrains Mono", monospace;
+  }
+  .scan-method-note {
+    margin: 0 0 12px 0;
+    padding: 8px 10px;
+    border: 1px solid #fde68a;
+    background: #fffbeb;
+    border-radius: var(--radius);
+    color: #92400e;
+    font-size: 12px;
+  }
+  .table-toolbar {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .table-toolbar .form-control,
+  .table-toolbar .form-select {
+    background: #fff;
+  }
+  .host-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .host-main {
+    font-weight: 600;
+    color: var(--c-text);
+  }
+  .host-sub {
+    font-size: 11px;
+    color: var(--c-muted);
+  }
+  .badge-soft {
+    background: var(--c-raised);
+    border: 1px solid var(--c-border);
+    color: var(--c-sub);
+  }
+  .badge-fallback {
+    background: #fff7ed;
+    border: 1px solid #fdba74;
+    color: #9a3412;
+    margin-bottom: 6px;
+  }
+  /* Présentation structurée : ports / NSE par blocs */
+  .scan-tech-cell {
+    max-width: 100%;
+    font-size: 11px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .scan-cat-label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--c-muted);
+    margin: 0 0 6px;
+  }
+  .scan-cat-label i {
+    opacity: 0.85;
+  }
+  .scan-cat-label--ports {
+    color: #0369a1;
+  }
+  .scan-cat-label--ldap {
+    color: #6d28d9;
+  }
+  .scan-cat-label--snmp {
+    color: #b45309;
+  }
+  .scan-cat-label--dns {
+    color: #047857;
+  }
+  .scan-port-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+  .scan-port-badge {
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: #e0f2fe;
+    color: #0c4a6e;
+    font-family: ui-monospace, monospace;
+  }
+  .scan-port-list {
+    margin: 0;
+    padding-left: 16px;
+  }
+  .scan-port-list li {
+    margin-bottom: 5px;
+    word-break: break-word;
+  }
+  .scan-port-list code {
+    font-size: 10px;
+    color: var(--c-text);
+  }
+  .scan-nse-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .scan-nse-card {
+    border: 1px solid var(--c-border);
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--c-surface);
+  }
+  .scan-nse-card pre {
+    margin: 0;
+    padding: 8px 10px;
+    font-size: 10px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 240px;
+    overflow: auto;
+    background: var(--c-raised, #f8fafc);
+  }
+  .scan-muted-line {
+    font-size: 10px;
+    color: var(--c-muted);
+    font-style: italic;
+    padding: 4px 0;
+  }
+  details.scan-structured {
+    border: 1px solid var(--c-border);
+    border-radius: 8px;
+    background: var(--c-surface);
+    margin-top: 4px;
+  }
+  details.scan-structured > summary {
+    cursor: pointer;
+    padding: 6px 10px;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--c-sub);
+    list-style: none;
+  }
+  details.scan-structured > summary::-webkit-details-marker {
+    display: none;
+  }
+  details.scan-structured[open] > summary {
+    border-bottom: 1px solid var(--c-border);
+  }
+  .scan-structured-inner {
+    padding: 8px 10px 10px;
+  }
+  .toolbar-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .report-intro {
+    font-size: 12px;
+    color: var(--c-sub);
+    line-height: 1.6;
+    margin-bottom: 12px;
+  }
+  .ad-card {
+    margin-bottom: 12px;
+    padding: 12px;
+  }
+  .ad-head {
+    margin-bottom: 6px;
+  }
+  .ad-title {
+    font-weight: 600;
+    font-size: 12px;
+  }
+  .ad-meta {
+    font-size: 12px;
+    color: var(--c-sub);
+    line-height: 1.6;
+  }
+  .ad-grid {
+    margin-top: 12px;
+    display: grid;
+    gap: 10px;
+    grid-template-columns: 1fr;
+  }
+  .mini-label {
+    font-size: 11px;
+    margin-bottom: 4px;
+    display: block;
+  }
+  .mono-select {
+    width: 100%;
+    font-size: 11px;
+    max-width: 100%;
+    font-family: var(--font-mono);
+  }
+  .report-list {
+    margin: 0 0 12px 18px;
+    font-size: 12px;
+    color: var(--c-text);
+  }
+  .report-list li {
+    margin-bottom: 4px;
+  }
+  .dns-brute-box {
+    font-size: 11px;
+    line-height: 1.45;
+    max-height: 200px;
+    overflow: auto;
+    margin: 0;
+    padding: 10px;
+    background: var(--c-bg-soft);
+    border-radius: var(--radius);
+    border: 1px solid var(--c-border);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .density-compact .data-table td {
+    padding-top: 7px;
+    padding-bottom: 7px;
+    font-size: 11px;
+  }
+  .density-compact .scan-tech-cell {
+    font-size: 10px;
+  }
+  .os-cell {
+    max-width: 100%;
+    font-size: 11px;
+    line-height: 1.35;
+    word-break: break-word;
+  }
+  .ping-cell {
+    font-size: 11px;
+  }
+  /* Scroll horizontal visible + zone verticale pour en-tête collant */
+  #hosts-table-wrap.hosts-scan-outer {
+    overflow-y: visible;
+    border-radius: var(--radius);
+  }
+  #hosts-table-scroll.hosts-scan-inner {
+    max-height: min(80vh, 900px);
+    overflow-x: visible;
+    overflow-y: auto;
+    border: 0;
+    border-radius: 0;
+  }
+  #hosts-table.data-table.wide {
+    min-width: 100%;
+    table-layout: fixed;
+  }
+  #hosts-table th,
+  #hosts-table td {
+    white-space: normal;
+    word-break: break-word;
+    vertical-align: top;
+    font-family: var(--font-sans);
+  }
+  #hosts-table code,
+  #hosts-table pre {
+    font-family: var(--font-mono);
+  }
+  #hosts-table td[data-col="mac"],
+  #hosts-table td[data-col="hostname"],
+  #hosts-table td[data-col="status"] {
+    font-family: var(--font-sans);
+  }
+  #hosts-table td[data-col="ip"] .host-main,
+  #hosts-table td[data-col="ip"] .host-sub {
+    font-family: var(--font-mono);
+  }
+  .inline-icon-dot {
+    font-size: 6px;
+  }
+  @media (max-width: 1024px) {
+    .summary-strip-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  @media (max-width: 720px) {
+    .summary-strip-grid {
+      grid-template-columns: 1fr;
+    }
+    .summary-strip-sticky {
+      top: 60px;
+    }
+    .table-toolbar {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+{# Macros : rendu lisible des champs Nmap / NSE (joins alignés sur
+scan/nmap_ops) #} {% macro scan_port_badges(open_ports) %} {% if open_ports %}
+<div class="scan-port-badges" aria-label="Ports ouverts détectés">
+  {% for p in (open_ports|string).split(';') %} {% if p.strip() %}
+  <span class="scan-port-badge">{{ p.strip() }}</span>
+  {% endif %} {% endfor %}
+</div>
+{% endif %} {% endmacro %} {% macro scan_ports_body(host) %} {% set ports_full =
+host.get('scan_ports_services') or '' %} {% set svcs = host.get('services') or
+'' %}
+<div class="scan-tech-cell">
+  <div class="scan-cat-label scan-cat-label--ports">
+    <i class="bi bi-hdd-network"></i> Ports &amp; services
+  </div>
+  {{ scan_port_badges(host.get('open_ports')) }} {% if svcs and not ports_full
+  %}
+  <div class="scan-muted-line">Services : {{ svcs }}</div>
+  {% endif %} {% if ports_full %}
+  <ol class="scan-port-list">
+    {% for item in ports_full.split(' | ') %} {% set t = item.strip() %} {% if t
+    %}
+    <li><code>{{ t }}</code></li>
+    {% endif %} {% endfor %}
+  </ol>
+  {% elif host.get('open_ports') %}
+  <div class="scan-muted-line">
+    Détail version / produit non renseigné (scan).
+  </div>
+  {% else %}
+  <span class="text-muted">—</span>
+  {% endif %} {% if ports_full or host.get('open_ports') %}
+  <details class="scan-structured">
+    <summary>Texte brut (concaténation Nmap)</summary>
+    <div class="scan-structured-inner">
+      <pre style="max-height: 180px; margin: 0; border: 0; font-size: 10px">
+{{ (ports_full or host.get('open_ports') or '—') }}</pre
+      >
+    </div>
+  </details>
+  {% endif %}
+</div>
+{% endmacro %} {% macro scan_nse_body(raw, kind) %} {% set text = (raw or '') %}
+<div class="scan-tech-cell">
+  {% if kind == 'ldap' %}
+  <div class="scan-cat-label scan-cat-label--ldap">
+    <i class="bi bi-diagram-3"></i> LDAP / Active Directory
+  </div>
+  {% elif kind == 'snmp' %}
+  <div class="scan-cat-label scan-cat-label--snmp">
+    <i class="bi bi-router"></i> SNMP
+  </div>
+  {% else %}
+  <div class="scan-cat-label scan-cat-label--dns">
+    <i class="bi bi-globe2"></i> DNS (NSE)
+  </div>
+  {% endif %} {% if not text.strip() %}
+  <span class="text-muted">—</span>
+  {% elif ('Aucun indice' in text) and (text|length < 120) %}
+  <p class="scan-muted-line">{{ text }}</p>
+  {% else %} {% set chunks = text.split(' \n') %}
+  <div class="scan-nse-stack">
+    {% for chunk in chunks %} {% set c = chunk.strip() %} {% if c %}
+    <section class="scan-nse-card">
+      <pre>{{ c }}</pre>
+    </section>
+    {% endif %} {% endfor %}
+  </div>
+  {% if chunks|length == 1 and (' \n' not in text) %} {# Un seul bloc : tenter
+  aussi découpe par lignes "|" type Nmap #} {% set lines = text.split('\n') %}
+  {% if lines|length > 6 %}
+  <details class="scan-structured" style="margin-top: 8px">
+    <summary>Vue ligne par ligne ({{ lines|length }} lignes)</summary>
+    <div class="scan-structured-inner">
+      <ol class="scan-port-list" style="padding-left: 18px">
+        {% for line in lines %} {% if line.strip() %}
+        <li style="font-family: ui-monospace, monospace; font-size: 10px">
+          {{ line.strip()[:400] }}{% if line|length > 400 %}…{% endif %}
+        </li>
+        {% endif %} {% endfor %}
+      </ol>
+    </div>
+  </details>
+  {% endif %} {% endif %}
+  <details class="scan-structured">
+    <summary>Texte brut complet</summary>
+    <div class="scan-structured-inner">
+      <pre
+        style="
+          margin: 0;
+          font-size: 10px;
+          white-space: pre-wrap;
+          word-break: break-word;
+          max-height: 280px;
+          overflow: auto;
+        "
+      >
+{{ text }}</pre
+      >
+    </div>
+  </details>
+  {% endif %}
+</div>
+{% endmacro %}
+<div class="report-kicker">Module technique</div>
+<h1 class="report-title">Déchiffrement et analyse réseau</h1>
+<p class="report-sub">
+  Importez un fichier chiffré, explorez les résultats par section et exportez
+  les données en CSV/Excel avec un affichage optimisé pour audit.
+</p>
+<div class="grid decrypt-page-grid">
+  <div>
+    <div class="card">
+      <div class="card-header">
+        <i class="bi bi-file-earmark-lock2"></i> Importer un fichier
+      </div>
+
+      <form method="POST" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="form-group">
+          <label class="form-label"
+            >Fichier chiffré <span style="color: var(--c-red)">*</span></label
+          >
+          <input
+            type="file"
+            name="enc_file"
+            class="form-control"
+            accept=".enc"
+            required
+          />
+          <div class="form-hint">
+            Fichier <span class="mono">.enc</span> reçu par email du client
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 0">
+          <label class="form-label">
+            Clé privée RSA {% if private_key_auto %}
+            <span
+              class="badge badge-green"
+              style="margin-left: 6px; font-size: 10px"
+            >
+              <i class="bi bi-check-circle-fill"></i> Auto-détectée
+            </span>
+            {% else %}
+            <span
+              class="badge badge-red"
+              style="margin-left: 6px; font-size: 10px"
+            >
+              Requise
+            </span>
+            {% endif %}
+          </label>
+          <input
+            type="file"
+            name="key_file"
+            class="form-control"
+            accept=".pem"
+          />
+          <div class="form-hint">
+            {% if private_key_auto %}Laissez vide pour utiliser
+            <span class="mono">keys/private.pem</span> {% else %}<span
+              class="mono"
+              >keys/private.pem</span
+            >
+            introuvable — uploadez-la{% endif %}
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <button type="submit" class="btn btn-primary btn-full">
+          <i class="bi bi-unlock"></i> Déchiffrer et analyser
+        </button>
+      </form>
+    </div>
+
+    <div class="card mt-2">
+      <div class="card-header">
+        <i class="bi bi-info-circle"></i> Comment ça fonctionne
+      </div>
+      <div class="decrypt-stack" style="font-size: 12px; color: var(--c-sub)">
+        <div class="flex-center gap-2">
+          <span class="badge badge-blue">1</span>
+          Le client exécute l'outil sur son réseau
+        </div>
+        <div class="flex-center gap-2">
+          <span class="badge badge-blue">2</span>
+          Les résultats sont chiffrés AES-256 + RSA
+        </div>
+        <div class="flex-center gap-2">
+          <span class="badge badge-blue">3</span>
+          Un fichier <span class="mono">.enc</span> arrive par email
+        </div>
+        <div class="flex-center gap-2">
+          <span class="badge badge-blue">4</span>
+          Uploadez-le ici pour analyser les hôtes
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    {% if hosts is not none %} {% if scan_report %}
+    <div class="card mb-2">
+      <div class="card-header">
+        <i class="bi bi-clipboard-data"></i> Rapport d'audit (JSON intégré)
+      </div>
+      <div class="report-intro">
+        <strong class="text-accent">Profil :</strong>
+        {{ scan_report.get('scan_profile_title', '—') }} &nbsp;·&nbsp;
+        <strong>Sévérité indicative :</strong>
+        {{ scan_report.get('severity_indicative', '—') }} &nbsp;·&nbsp;
+        <strong>Durée :</strong>
+        {{ scan_report.get('duration_seconds', '—') }} s
+      </div>
+      <details class="scan-collapsible" open>
+        <summary>
+          <span><i class="bi bi-hdd-network"></i> Synthèse réseau</span>
+          <span class="scan-collapsible-meta">Hosts, méthode, fallback</span>
+        </summary>
+        <div class="scan-collapsible-body">
+          <div class="result-kpis">
+            <div class="result-kpi">
+              <div class="result-kpi-label">Méthode</div>
+              <div class="result-kpi-value" style="font-size: 12px">
+                {{ scan_report.get('scan_method', '—') }}
+              </div>
+            </div>
+            <div class="result-kpi">
+              <div class="result-kpi-label">Hôtes up</div>
+              <div class="result-kpi-value">
+                {{ scan_report.get('hosts_up_count', 0) }}
+              </div>
+            </div>
+            <div class="result-kpi">
+              <div class="result-kpi-label">Indices LDAP</div>
+              <div class="result-kpi-value">
+                {{ scan_report.get('findings', {}).get('ldap_like', 0) }}
+              </div>
+            </div>
+            <div class="result-kpi">
+              <div class="result-kpi-label">Indices SNMP</div>
+              <div class="result-kpi-value">
+                {{ scan_report.get('findings', {}).get('snmp_like', 0) }}
+              </div>
+            </div>
+          </div>
+          {% if scan_report.get('scan_method') in ['arp_fallback',
+          'nmap_grepable_fallback'] %}
+          <div class="scan-method-note">
+            <i class="bi bi-exclamation-triangle"></i>
+            Résultats partiels : l’analyse complète Nmap n’a pas abouti sur ce
+            scan (mode de repli actif).
+          </div>
+          {% endif %}
+        </div>
+      </details>
+      {% set ad = scan_report.get('ad_inventory', {}) %}
+      <details class="scan-collapsible" open>
+        <summary>
+          <span><i class="bi bi-diagram-3"></i> Active Directory</span>
+          <span class="scan-collapsible-meta">OU, GPO, état de collecte</span>
+        </summary>
+        <div class="scan-collapsible-body">
+          <div class="card ad-card">
+            <div class="flex-between ad-head">
+              <div class="ad-title">Inventaire AD enrichi (OU / GPO)</div>
+              <span
+                class="badge {% if ad.get('status') == 'ok' %}badge-green{% elif ad.get('status') == 'partial' %}badge-blue{% else %}badge-red{% endif %}"
+              >
+                {{ ad.get('status', 'not_collected') }}
+              </span>
+            </div>
+            <div class="ad-meta">
+              <strong>Domaine :</strong> {{ ad.get('domain', '—') }}
+              &nbsp;·&nbsp; <strong>OU :</strong> {{ ad.get('ous_count', 0) }}
+              &nbsp;·&nbsp; <strong>GPO :</strong> {{ ad.get('gpo_count', 0) }}
+            </div>
+            {% set ou_list = ad.get('enumerated_ous') or ad.get('sample_ous') or
+            [] %} {% set gpo_objs = ad.get('enumerated_gpos') %} {% if ou_list
+            or gpo_objs or ad.get('sample_gpos') %}
+            <div class="ad-grid">
+              {% if ou_list %}
+              <div>
+                <label
+                  class="form-label"
+                  for="ad-ou-select"
+                  class="form-label mini-label"
+                  >Unités d’organisation ({{ ou_list|length }}
+                  affichée(s))</label
+                >
+                <select
+                  id="ad-ou-select"
+                  class="form-control form-control-sm mono-select"
+                  title="Sélectionner une OU pour voir son DN complet (infobulle)"
+                >
+                  {% for dn in ou_list %}
+                  <option value="{{ loop.index0 }}" title="{{ dn|e }}">
+                    {{ dn[:120]|e }}{% if dn|length > 120 %}…{% endif %}
+                  </option>
+                  {% endfor %}
+                </select>
+              </div>
+              {% elif (ad.get('ous_count') or 0) > 0 %}
+              <div class="form-hint" style="font-size: 11px">
+                {{ ad.get('ous_count', 0) }} OU comptabilisée(s) — détail non
+                présent dans ce fichier (export antérieur).
+              </div>
+              {% endif %} {% if gpo_objs %}
+              <div>
+                <label class="form-label mini-label" for="ad-gpo-select"
+                  >Stratégies de groupe ({{ gpo_objs|length }} affichée(s)){% if
+                  ad.get('gpo_enumeration_truncated') %} — liste tronquée{%
+                  endif %}</label
+                >
+                <select
+                  id="ad-gpo-select"
+                  class="form-control form-control-sm mono-select"
+                >
+                  {% for g in gpo_objs %} {% set gnm = g.get('displayName', '—')
+                  %} {% set gid = (g.get('id') or '')|string %} {% set gst =
+                  (g.get('gpoStatus') or '')|string %}
+                  <option
+                    value="{{ loop.index0 }}"
+                    title="{{ (gnm ~ ' — ' ~ gid ~ ' (' ~ gst ~ ')')|e }}"
+                  >
+                    {{ gnm }}{% if gid|length > 10 %} · {{ gid[:10] }}…{% elif
+                    gid %} · {{ gid }}{% endif %}
+                  </option>
+                  {% endfor %}
+                </select>
+              </div>
+              {% elif ad.get('sample_gpos') %}
+              <div>
+                <label class="form-label mini-label" for="ad-gpo-select-sample"
+                  >Stratégies de groupe (échantillon)</label
+                >
+                <select
+                  id="ad-gpo-select-sample"
+                  class="form-control form-control-sm mono-select"
+                >
+                  {% for name in ad.get('sample_gpos') %}
+                  <option title="{{ name }}">{{ name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              {% elif (ad.get('gpo_count') or 0) > 0 %}
+              <div class="form-hint" style="font-size: 11px">
+                {{ ad.get('gpo_count', 0) }} GPO comptabilisée(s) — détail non
+                présent dans ce fichier (export antérieur).
+              </div>
+              {% endif %}
+            </div>
+            {% endif %} {% if ad.get('ad_error') or ad.get('gpo_error') or
+            ad.get('message') %}
+            <div class="form-hint" style="margin-top: 8px">
+              {{ ad.get('message', '') }} {{ ad.get('ad_error', '') }} {{
+              ad.get('gpo_error', '') }}
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </details>
+      <details class="scan-collapsible" open>
+        <summary>
+          <span
+            ><i class="bi bi-shield-check"></i> Recommandations &
+            conformité</span
+          >
+          <span class="scan-collapsible-meta">Recommandations, DNS brute</span>
+        </summary>
+        <div class="scan-collapsible-body">
+          {% if scan_report.get('recommendations') %}
+          <div class="form-label" style="margin-bottom: 6px">
+            Recommandations
+          </div>
+          <ul class="report-list">
+            {% for r in scan_report.get('recommendations', []) %}
+            <li style="margin-bottom: 4px">{{ r }}</li>
+            {% endfor %}
+          </ul>
+          {% endif %} {% if scan_report.get('dns_brute_output') %}
+          <div class="form-label" style="margin-top: 12px; margin-bottom: 6px">
+            DNS brute (optionnel)
+          </div>
+          <pre class="dns-brute-box">
+{{ scan_report.get('dns_brute_output', '') }}</pre
+          >
+          {% endif %}
+        </div>
+      </details>
+    </div>
+    {% endif %} {% endif %}
+  </div>
+
+  {% if hosts is not none %}
+  <div class="decrypt-results-span">
+    {% if hosts %} {% set critical_ports = ['22', '3389', '445', '389', '636',
+    '53', '161'] %} {% set ns = namespace(critical=0) %} {% for host in hosts %}
+    {% set op = (host.get('open_ports') or '') %} {% for cp in critical_ports %}
+    {% if (cp ~ '/tcp') in op or (cp ~ '/udp') in op %} {% set ns.critical =
+    ns.critical + 1 %} {% endif %} {% endfor %} {% endfor %} {% set risk =
+    'Faible' %} {% if ns.critical > (hosts|length * 2) %} {% set risk = 'Élevé'
+    %} {% elif ns.critical > hosts|length %} {% set risk = 'Moyen' %} {% endif
+    %}
+    <div class="summary-strip-sticky">
+      <div class="summary-strip-grid">
+        <div class="summary-chip">
+          <label>Hôtes analysés</label>
+          <strong>{{ hosts|length }}</strong>
+        </div>
+        <div class="summary-chip">
+          <label>Hôtes up</label>
+          <strong
+            >{{ scan_report.get('hosts_up_count', hosts|length) if scan_report
+            else hosts|length }}</strong
+          >
+        </div>
+        <div class="summary-chip">
+          <label>Ports critiques</label>
+          <strong>{{ ns.critical }}</strong>
+        </div>
+        <div class="summary-chip">
+          <label>Score risque</label>
+          <strong>{{ risk }}</strong>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+    <div class="card">
+      <div class="card-header flex-between">
+        <span
+          ><i class="bi bi-table"></i> Résultats —
+          <span class="mono" style="font-size: 11px">{{ filename }}</span></span
+        >
+        <div class="toolbar-right">
+          <span class="badge badge-green">
+            <i class="bi bi-check-circle-fill"></i> {{ hosts | length }} hôte(s)
+          </span>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            id="btn-density"
+            title="Basculer la densité de lignes"
+            aria-label="Basculer la densité du tableau"
+          >
+            <i class="bi bi-distribute-vertical"></i> Densité
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            id="btn-columns"
+            title="Afficher / masquer des colonnes"
+          >
+            <i class="bi bi-layout-three-columns"></i> Colonnes
+          </button>
+          {% if csv_data %}
+          <div class="toolbar-right">
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              id="btn-download-csv"
+              title="Télécharger en CSV"
+            >
+              <i class="bi bi-filetype-csv"></i> CSV
+            </button>
+            {% if xlsx_b64 %}
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              id="btn-download-xlsx"
+              title="Télécharger en Excel (.xlsx)"
+            >
+              <i class="bi bi-file-earmark-excel"></i> Excel
+            </button>
+            {% endif %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if hosts %}
+      <div class="summary-bar">
+        <div class="summary-item">
+          <label>Dossier</label>
+          <span>{{ hosts[0].get('dossier_id', '—') }}</span>
+        </div>
+        <div class="summary-item">
+          <label>Date</label>
+          <span>{{ hosts[0].get('timestamp', '—') }}</span>
+        </div>
+        <div class="summary-item">
+          <label>Sous-réseau</label>
+          <span>{{ hosts[0].get('subnet', '—') }}</span>
+        </div>
+        <div class="summary-item">
+          <label>IP locale</label>
+          <span>{{ hosts[0].get('local_ip', '—') }}</span>
+        </div>
+      </div>
+      <div class="table-toolbar">
+        <input
+          id="host-search"
+          type="text"
+          class="form-control"
+          placeholder="Rechercher IP, hostname, port, service, LDAP, SNMP..."
+        />
+        <select id="host-status-filter" class="form-select">
+          <option value="">Tous statuts</option>
+          <option value="up">up</option>
+          <option value="error">error</option>
+          <option value="unknown">unknown</option>
+        </select>
+        <button
+          type="button"
+          id="host-reset-filter"
+          class="btn btn-ghost btn-sm"
+        >
+          Réinitialiser
+        </button>
+      </div>
+
+      <div
+        id="columns-panel"
+        class="card mt-1"
+        style="display: none; padding: 12px 14px"
+      >
+        <div class="flex-between" style="margin-bottom: 8px">
+          <div style="font-size: 12px; font-weight: 600; color: var(--c-text)">
+            Colonnes visibles
+          </div>
+          <div class="flex-center gap-1">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-compact">
+              Vue compacte
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              id="btn-all-cols"
+            >
+              Tout afficher
+            </button>
+          </div>
+        </div>
+        <div
+          id="columns-checkboxes"
+          class="grid g4"
+          style="gap: 10px; font-size: 12px; color: var(--c-sub)"
+        ></div>
+        <div class="form-hint" style="margin-top: 8px">
+          Astuce : la barre de scroll horizontale est toujours visible sous le
+          tableau.
+        </div>
+      </div>
+
+      <div
+        class="table-scroll hosts-scan-outer"
+        id="hosts-table-wrap"
+        aria-label="Défilement horizontal du tableau des hôtes"
+      >
+        <div class="form-hint" style="padding: 10px 14px 0 14px">
+          Astuce : la barre de défilement horizontale est sous le tableau. Tu
+          peux aussi utiliser <span class="mono">Shift</span> + molette sur la
+          zone du tableau. <br /><span style="opacity: 0.92"
+            >Ports &amp; services : liste par entrée Nmap ; LDAP / SNMP / DNS :
+            un bloc par script NSE quand plusieurs sorties sont jointes ; «
+            texte brut » reste disponible pour copier-coller.</span
+          >
+        </div>
+        <div
+          class="table-sticky-wrap hosts-scan-inner"
+          id="hosts-table-scroll"
+          aria-label="Zone de défilement du tableau des hôtes"
+        >
+          <table class="data-table wide" id="hosts-table">
+            <thead>
+              <tr>
+                <th data-col="ip" class="sticky-col">IP</th>
+                <th data-col="mac">MAC</th>
+                <th data-col="hostname">Hostname</th>
+                <th data-col="status">Statut</th>
+                <th data-col="ports">Ports &amp; services</th>
+                <th data-col="os">OS détecté (Nmap)</th>
+                <th data-col="ping">Détection ping</th>
+                <th data-col="ldap">LDAP / AD</th>
+                <th data-col="snmp">SNMP</th>
+                <th data-col="dns">DNS (NSE)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for host in hosts %}
+              <tr>
+                {% set search_blob = ((host.get('ip','') ~ ' ' ~
+                host.get('hostname','') ~ ' ' ~
+                host.get('scan_ports_services','') ~ ' ' ~
+                host.get('verif_ldap_ad','') ~ ' ' ~ host.get('verif_snmp','') ~
+                ' ' ~ host.get('verif_dns','') ~ ' ' ~ host.get('status','')) |
+                lower) %}
+                <td
+                  data-col="ip"
+                  data-search="{{ search_blob }}"
+                  class="sticky-col"
+                >
+                  <div class="host-cell">
+                    <span class="host-main">{{ host.get('ip', '—') }}</span>
+                    <span class="host-sub mono"
+                      >{{ host.get('status', '—') }}</span
+                    >
+                  </div>
+                </td>
+                <td data-col="mac">{{ host.get('mac', '') or '—' }}</td>
+                <td data-col="hostname">
+                  {% if host.get('hostname') %}
+                  <span class="mono">{{ host.get('hostname') }}</span>
+                  {% else %}
+                  <span class="badge badge-soft">non résolu</span>
+                  {% endif %}
+                </td>
+                <td data-col="status">
+                  {% if host.get('status') == 'up' %}
+                  <span class="badge badge-green"
+                    ><i class="bi bi-circle-fill inline-icon-dot"></i> up</span
+                  >
+                  {% else %}
+                  <span class="badge badge-red"
+                    >{{ host.get('status', '—') }}</span
+                  >
+                  {% endif %}
+                </td>
+                <td data-col="ports">{{ scan_ports_body(host) }}</td>
+                <td data-col="os" class="os-cell">
+                  {{ (host.get('os_detected') or '—') | truncate(220) }}
+                </td>
+                <td data-col="ping" class="ping-cell">
+                  {{ host.get('detection_hotes_ping') or '—' }}
+                </td>
+                <td data-col="ldap">
+                  {{ scan_nse_body(host.get('verif_ldap_ad'), 'ldap') }}
+                </td>
+                <td data-col="snmp">
+                  {% set snmp_full = host.get('verif_snmp') or '' %} {% if
+                  snmp_full %} {% set snmp_fb = ('fallback' in (snmp_full |
+                  lower)) or (scan_report and scan_report.get('scan_method') in
+                  ['arp_fallback','nmap_grepable_fallback']) %} {% if snmp_fb %}
+                  <span class="badge badge-fallback"
+                    ><i class="bi bi-life-preserver"></i> Preuve fallback</span
+                  >
+                  {% endif %} {{ scan_nse_body(snmp_full, 'snmp') }} {% else
+                  %}—{% endif %}
+                </td>
+                <td data-col="dns">
+                  {% set dns_full = host.get('verif_dns') or '' %} {% if
+                  dns_full %} {% set dns_fb = ('fallback' in (dns_full | lower))
+                  or (scan_report and scan_report.get('scan_method') in
+                  ['arp_fallback','nmap_grepable_fallback']) %} {% if dns_fb %}
+                  <span class="badge badge-fallback"
+                    ><i class="bi bi-life-preserver"></i> Preuve fallback</span
+                  >
+                  {% endif %} {{ scan_nse_body(dns_full, 'dns') }} {% else %}—{%
+                  endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <i class="bi bi-inbox"></i>
+        <p>Aucun hôte dans ce fichier.</p>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+  <div class="decrypt-results-span">
+    <div class="card">
+      <div class="empty-state" style="min-height: 360px">
+        <i class="bi bi-shield-lock"></i>
+        <p
+          style="
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--c-sub);
+            margin-bottom: 4px;
+          "
+        >
+          Aucun fichier analysé
+        </p>
+        <p>
+          Uploadez un fichier <span class="mono">.enc</span> pour voir les
+          résultats
+        </p>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{% if csv_data %}
+<textarea id="csv-raw" style="display: none">{{ csv_data }}</textarea>
+<input
+  type="hidden"
+  id="csv-download-filename"
+  value="{{ ((filename or 'scan.enc') | replace('.enc', '.csv')) | e }}"
+/>
+{% endif %} {% if xlsx_b64 %}
+<textarea id="xlsx-raw" style="display: none">{{ xlsx_b64 | safe }}</textarea>
+<input
+  type="hidden"
+  id="xlsx-download-filename"
+  value="{{ (xlsx_filename or 'scan.xlsx') | e }}"
+/>
+{% endif %} {% endblock %} {% block scripts %}
+<script>
+  (function () {
+    function qs(sel, root) {
+      return (root || document).querySelector(sel);
+    }
+    function qsa(sel, root) {
+      return Array.from((root || document).querySelectorAll(sel));
+    }
+
+    const btnCols = qs("#btn-columns");
+    const panel = qs("#columns-panel");
+    const box = qs("#columns-checkboxes");
+    const btnCompact = qs("#btn-compact");
+    const btnAll = qs("#btn-all-cols");
+    const table = qs("#hosts-table");
+    const tableScroll = qs("#hosts-table-scroll");
+    const btnDensity = qs("#btn-density");
+    const searchInput = qs("#host-search");
+    const statusFilter = qs("#host-status-filter");
+    const resetFilterBtn = qs("#host-reset-filter");
+    const decryptForm = document.querySelector(
+      "form[enctype='multipart/form-data']",
+    );
+
+    function filterRows() {
+      if (!table) return;
+      const q = ((searchInput && searchInput.value) || "").trim().toLowerCase();
+      const st = ((statusFilter && statusFilter.value) || "")
+        .trim()
+        .toLowerCase();
+      qsa("tbody tr", table).forEach((tr) => {
+        const firstCell = tr.querySelector("td[data-col='ip']");
+        const blob = (firstCell && firstCell.dataset.search) || "";
+        const statusBadge = tr.querySelector("td[data-col='status'] .badge");
+        const rowStatus = statusBadge
+          ? statusBadge.textContent.trim().toLowerCase()
+          : "";
+        const okQ = !q || blob.includes(q);
+        const okS = !st || rowStatus.includes(st);
+        tr.style.display = okQ && okS ? "" : "none";
+      });
+    }
+
+    function setColVisible(colId, visible) {
+      qsa(`[data-col='${colId}']`).forEach((el) => {
+        el.classList.toggle("col-hidden", !visible);
+      });
+    }
+
+    function buildColumnsUI() {
+      if (!box) return;
+      box.innerHTML = "";
+      const cols = qsa("thead th[data-col]").map((th) => ({
+        id: th.getAttribute("data-col"),
+        label: th.textContent.trim() || th.getAttribute("data-col"),
+      }));
+      cols.forEach((c) => {
+        const wrap = document.createElement("label");
+        wrap.style.display = "flex";
+        wrap.style.alignItems = "center";
+        wrap.style.gap = "8px";
+        wrap.style.userSelect = "none";
+
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = true;
+        cb.dataset.col = c.id;
+        cb.addEventListener("change", () => setColVisible(c.id, cb.checked));
+
+        const txt = document.createElement("span");
+        txt.textContent = c.label;
+
+        wrap.appendChild(cb);
+        wrap.appendChild(txt);
+        box.appendChild(wrap);
+      });
+    }
+
+    function applyCompact() {
+      // Compact view: keep essentials
+      const hide = ["mac", "os", "ldap", "snmp", "dns"];
+      hide.forEach((c) => setColVisible(c, false));
+      qsa("#columns-checkboxes input[type=checkbox]").forEach((cb) => {
+        cb.checked = !hide.includes(cb.dataset.col);
+      });
+    }
+
+    function showAll() {
+      qsa("thead th[data-col]").forEach((th) =>
+        setColVisible(th.dataset.col, true),
+      );
+      qsa("#columns-checkboxes input[type=checkbox]").forEach((cb) => {
+        cb.checked = true;
+      });
+    }
+
+    if (btnCols && panel) {
+      btnCols.addEventListener("click", () => {
+        const isOpen = panel.style.display !== "none";
+        panel.style.display = isOpen ? "none" : "block";
+        if (!isOpen) buildColumnsUI();
+      });
+    }
+    if (btnCompact) btnCompact.addEventListener("click", applyCompact);
+    if (btnAll) btnAll.addEventListener("click", showAll);
+    if (btnDensity && tableScroll) {
+      btnDensity.addEventListener("click", () => {
+        tableScroll.classList.toggle("density-compact");
+        const compact = tableScroll.classList.contains("density-compact");
+        btnDensity.innerHTML = compact
+          ? '<i class="bi bi-arrows-expand-vertical"></i> Confort'
+          : '<i class="bi bi-distribute-vertical"></i> Densité';
+      });
+    }
+    if (searchInput) searchInput.addEventListener("input", filterRows);
+    if (statusFilter) statusFilter.addEventListener("change", filterRows);
+    if (resetFilterBtn) {
+      resetFilterBtn.addEventListener("click", () => {
+        if (searchInput) searchInput.value = "";
+        if (statusFilter) statusFilter.value = "";
+        filterRows();
+      });
+    }
+
+    // Auto-compact on small screens (can be overridden via the panel)
+    window.addEventListener("DOMContentLoaded", () => {
+      buildColumnsUI();
+      if (window.innerWidth && window.innerWidth < 1100) {
+        applyCompact();
+      }
+    });
+
+    const btnCsv = document.getElementById("btn-download-csv");
+    const csvNameEl = document.getElementById("csv-download-filename");
+    if (btnCsv) {
+      btnCsv.addEventListener("click", () => {
+        const csv = document.getElementById("csv-raw").value;
+        const name = csvNameEl ? csvNameEl.value : "export.csv";
+        const a = Object.assign(document.createElement("a"), {
+          href: URL.createObjectURL(
+            new Blob([csv], { type: "text/csv;charset=utf-8" }),
+          ),
+          download: name,
+        });
+        a.click();
+        URL.revokeObjectURL(a.href);
+        if (window.showUiToast) {
+          window.showUiToast("Export CSV lancé.", "success");
+        }
+      });
+    }
+    const btnXlsx = document.getElementById("btn-download-xlsx");
+    const xlsxRaw = document.getElementById("xlsx-raw");
+    const xlsxNameEl = document.getElementById("xlsx-download-filename");
+    if (btnXlsx && xlsxRaw) {
+      btnXlsx.addEventListener("click", () => {
+        const b64 = xlsxRaw.value.replace(/\s/g, "");
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blob = new Blob([bytes], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        });
+        const name = xlsxNameEl ? xlsxNameEl.value : "scan.xlsx";
+        const a = Object.assign(document.createElement("a"), {
+          href: URL.createObjectURL(blob),
+          download: name,
+        });
+        a.click();
+        URL.revokeObjectURL(a.href);
+        if (window.showUiToast) {
+          window.showUiToast("Export Excel lancé.", "success");
+        }
+      });
+    }
+    if (decryptForm) {
+      decryptForm.addEventListener("submit", () => {
+        const btn = decryptForm.querySelector("button[type='submit']");
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML =
+            '<span class="spinner" aria-hidden="true"></span> Déchiffrement en cours...';
+        }
+        if (window.showUiToast) {
+          window.showUiToast("Analyse démarrée, merci de patienter.", "info");
+        }
+      });
+    }
+  })();
+</script>
+{% endblock %}

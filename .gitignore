@@ -1,0 +1,15 @@
+# Secret local Flask (ne pas versionner)
+.soc_scan_secret
+
+# Secrets / config locale (ne jamais pousser sur GitHub)
+config.py
+keys/
+*.enc
+
+# Python / build
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+dist/
+build/

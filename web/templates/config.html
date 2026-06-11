@@ -1,0 +1,411 @@
+{% extends "base.html" %} {% block title %}Configuration — SOC Scanner{%
+endblock %} {% block body_class %}page-dense{% endblock %} {% block page_title
+%}Configuration{% endblock %} {% block page_meta %}<span class="topbar-meta"
+  >Paramètres SMTP, profil de scan et clés de chiffrement</span
+>{% endblock %} {% block content %}
+<style>
+  .page-head {
+    margin-bottom: 24px;
+  }
+  .page-kicker {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--c-muted);
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .page-title {
+    font-size: 20px;
+    line-height: 1.25;
+    letter-spacing: -0.03em;
+    margin-bottom: 6px;
+    color: var(--c-text);
+  }
+  .page-sub {
+    font-size: 13px;
+    color: var(--c-sub);
+    line-height: 1.5;
+  }
+  .nmap-help-box {
+    max-height: none;
+    text-align: left;
+  }
+  .nmap-help-kicker {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--c-muted);
+    margin-bottom: 8px;
+  }
+  .nmap-help-title {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--c-text);
+    margin-bottom: 8px;
+  }
+  .nmap-help-objective {
+    font-size: 12px;
+    color: var(--c-sub);
+    margin-bottom: 8px;
+  }
+  .nmap-help-row {
+    font-size: 12px;
+    margin-bottom: 10px;
+  }
+  .nmap-help-row-label {
+    color: var(--c-muted);
+  }
+  .nmap-help-row-value {
+    color: var(--c-text);
+  }
+  .nmap-help-caption {
+    font-size: 11px;
+    color: var(--c-muted);
+    margin-bottom: 4px;
+  }
+  .nmap-help-command {
+    margin: 0 0 10px 0;
+    padding: 10px 12px;
+    background: var(--c-raised);
+    border-radius: var(--radius);
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: var(--c-text);
+    border: 1px solid var(--c-border);
+  }
+  .nmap-help-notes {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 11px;
+    color: var(--c-sub);
+    line-height: 1.55;
+  }
+  .nmap-help-notes li {
+    margin-bottom: 6px;
+  }
+  .config-col-stack > * + * {
+    margin-top: 24px;
+  }
+  .config-actions {
+    margin-top: 24px;
+  }
+</style>
+<div class="page-head">
+  <div class="page-kicker">Administration</div>
+  <h1 class="page-title">Configuration centralisée</h1>
+  <p class="page-sub">
+    Gérez la clé publique, le routage SMTP et les options de scan de manière
+    cohérente pour tous les builds clients.
+  </p>
+</div>
+<form method="POST" action="{{ url_for('configuration') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+  <div class="grid g-7-5">
+    <div class="config-col-stack">
+      <div class="card">
+        <div class="card-header">
+          <i class="bi bi-key"></i> Clé publique RSA
+        </div>
+        <div class="form-group">
+          <div class="flex-between mb-1">
+            <label class="form-label m-0"
+              >Contenu de
+              <span class="mono text-accent">keys/public.pem</span></label
+            >
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              id="btn-load-key"
+            >
+              <i class="bi bi-upload"></i> Charger la clé
+            </button>
+          </div>
+          <textarea
+            name="PUBLIC_KEY_PEM"
+            id="public-key-area"
+            class="form-control"
+            rows="9"
+            placeholder="-----BEGIN PUBLIC KEY-----&#10;...&#10;-----END PUBLIC KEY-----"
+          >
+{{ cfg.PUBLIC_KEY_PEM | default('') }}</textarea
+          >
+          <div class="form-hint">
+            Doit contenir les lignes
+            <span class="mono">-----BEGIN / END PUBLIC KEY-----</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <i class="bi bi-send"></i> Configuration SMTP
+        </div>
+        <div class="grid g2">
+          <div class="form-group">
+            <label class="form-label">Serveur SMTP</label>
+            <input
+              type="text"
+              name="SMTP_HOST"
+              class="form-control"
+              value="{{ cfg.SMTP_HOST | default('smtp.gmail.com') }}"
+            />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Port</label>
+            <input
+              type="number"
+              name="SMTP_PORT"
+              class="form-control"
+              value="{{ cfg.SMTP_PORT | default(587) }}"
+              min="1"
+              max="65535"
+            />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email expéditeur</label>
+          <input
+            type="email"
+            name="SMTP_USER"
+            class="form-control"
+            placeholder="scan-noreply@gmail.com"
+            value="{{ cfg.SMTP_USER | default('') }}"
+          />
+        </div>
+        <div class="form-group mb-0">
+          <label class="form-label">Mot de passe d'application</label>
+          <div class="input-group">
+            <input
+              type="password"
+              name="SMTP_PASSWORD"
+              id="smtp-pwd"
+              class="form-control"
+              placeholder="xxxx xxxx xxxx xxxx"
+              value="{{ cfg.SMTP_PASSWORD | default('') }}"
+            />
+            <button type="button" class="ig-btn" id="btn-show-pwd">
+              <i class="bi bi-eye"></i>
+            </button>
+          </div>
+          <div class="form-hint">
+            Gmail → Compte → Sécurité → Mots de passe des applications (2FA
+            requis)
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="config-col-stack">
+      <div class="card">
+        <div class="card-header">
+          <i class="bi bi-envelope"></i> Destinataire
+        </div>
+        <div class="form-group mb-0">
+          <label class="form-label">Email de l'auditeur</label>
+          <input
+            type="email"
+            name="DESTINATAIRE_EMAIL"
+            class="form-control"
+            placeholder="auditeur@exemple.com"
+            value="{{ cfg.DESTINATAIRE_EMAIL | default('') }}"
+          />
+          <div class="form-hint">
+            Vous recevrez les fichiers chiffrés à cette adresse
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <i class="bi bi-folder2"></i> Identifiant dossier
+        </div>
+        <div class="form-group mb-0">
+          <label class="form-label">Référence client</label>
+          <input
+            type="text"
+            name="DOSSIER_ID"
+            class="form-control"
+            placeholder="CLIENT_ACME_2026"
+            value="{{ cfg.DOSSIER_ID | default('') }}"
+          />
+          <div class="form-hint">
+            Apparaît dans le nom du fichier et l'objet de l'email
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <i class="bi bi-radar"></i> Profil de scan (exe client)
+        </div>
+        <div class="form-group">
+          <label class="form-label">Nmap — intégré au build</label>
+          <select
+            name="NMAP_SCAN_PROFILE"
+            id="nmap-profile-select"
+            class="form-select"
+          >
+            <option
+              value="discovery"
+              {% if (cfg.NMAP_SCAN_PROFILE | default('soc_full_deep')) == 'discovery' %}selected{% endif %}
+            >
+              discovery — Ping + ARP (léger)
+            </option>
+            <option
+              value="soc_full_deep"
+              {% if (cfg.NMAP_SCAN_PROFILE | default('soc_full_deep')) in ['soc_full','soc_full_fast','soc_full_deep','soc_light'] %}selected{% endif %}
+            >
+              soc_full_deep — Analyse approfondie complète
+            </option>
+          </select>
+          <div class="form-hint">
+            Recompiler l'exe après changement. Détail du profil sélectionné ci-dessous.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="audit-dns-domain"
+            >Domaine DNS (dns-brute, surcharge optionnelle)</label
+          >
+          <input
+            type="text"
+            name="AUDIT_DNS_DOMAIN"
+            id="audit-dns-domain"
+            class="form-control"
+            placeholder="Laisser vide : domaine déduit du scan (LDAP / hostname)"
+            value="{{ cfg.AUDIT_DNS_DOMAIN | default('') }}"
+            autocomplete="off"
+          />
+          <div class="form-hint">
+            Par défaut, le domaine pour
+            <span class="mono">dns-brute</span> est inféré des résultats Nmap
+            (RootDSE LDAP <span class="mono">defaultNamingContext</span>, sinon FQDN
+            hostname). Remplissez ce champ seulement pour forcer un domaine précis si
+            la déduction échoue. Nécessite un hôte avec le port 53 ouvert.
+          </div>
+        </div>
+
+        <div id="nmap-profile-detail" class="code-box nmap-help-box">
+          <div class="nmap-help-kicker">
+            Détail du profil
+          </div>
+          <p id="nmap-help-title" class="nmap-help-title"></p>
+          <p id="nmap-help-objective" class="nmap-help-objective"></p>
+          <div class="nmap-help-row">
+            <span class="nmap-help-row-label">Risque :</span>
+            <span id="nmap-help-risk" class="nmap-help-row-value"></span>
+          </div>
+          <div class="nmap-help-row">
+            <span class="nmap-help-row-label">Durée indicative :</span>
+            <span id="nmap-help-duration" class="nmap-help-row-value"></span>
+          </div>
+          <div class="nmap-help-row">
+            <span class="nmap-help-row-label">Recommandation :</span>
+            <span id="nmap-help-recommendation" class="nmap-help-row-value"></span>
+          </div>
+          <div class="nmap-help-caption">
+            Commande Nmap équivalente (le client utilise le sous-réseau détecté à la
+            place de l’exemple) :
+          </div>
+          <pre id="nmap-help-command" class="nmap-help-command"></pre>
+          <ul id="nmap-help-notes" class="nmap-help-notes"></ul>
+        </div>
+      </div>
+
+      <div class="config-actions flex gap-2">
+        <button type="submit" class="btn btn-primary btn-full">
+          <i class="bi bi-floppy"></i> Enregistrer la configuration
+        </button>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-ghost">Retour au tableau de bord</a>
+      </div>
+    </div>
+  </div>
+</form>
+{% endblock %} {% block scripts %}
+<script>
+  const NMAP_HELP = {{ (nmap_help or {}) | tojson }};
+
+  function renderNmapProfileHelp() {
+    const sel = document.getElementById("nmap-profile-select");
+    if (!sel || !NMAP_HELP) return;
+    const id = sel.value;
+    const h = NMAP_HELP[id];
+    if (!h) return;
+    document.getElementById("nmap-help-title").textContent = h.title || "";
+    document.getElementById("nmap-help-objective").textContent = h.objective || "";
+    document.getElementById("nmap-help-risk").textContent = h.risk || "—";
+    document.getElementById("nmap-help-duration").textContent =
+      h.duration_hint || "—";
+    document.getElementById("nmap-help-recommendation").textContent =
+      h.recommendation || "—";
+    document.getElementById("nmap-help-command").textContent = h.command || "";
+    const ul = document.getElementById("nmap-help-notes");
+    ul.innerHTML = "";
+    (h.notes || []).forEach(function (note) {
+      const li = document.createElement("li");
+      li.textContent = note;
+      ul.appendChild(li);
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    const form = document.querySelector("form[action='{{ url_for('configuration') }}']");
+    if (form) {
+      form.addEventListener("submit", function () {
+        const btn = form.querySelector("button[type='submit']");
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML =
+            '<span class="spinner" aria-hidden="true"></span> Sauvegarde en cours...';
+        }
+        if (window.showUiToast) {
+          window.showUiToast("Configuration enregistrement en cours.", "info");
+        }
+      });
+    }
+    renderNmapProfileHelp();
+    const sel = document.getElementById("nmap-profile-select");
+    if (sel) sel.addEventListener("change", renderNmapProfileHelp);
+  });
+
+  document
+    .getElementById("btn-show-pwd")
+    .addEventListener("click", function () {
+      const f = document.getElementById("smtp-pwd");
+      const i = this.querySelector("i");
+      if (f.type === "password") {
+        f.type = "text";
+        i.className = "bi bi-eye-slash";
+      } else {
+        f.type = "password";
+        i.className = "bi bi-eye";
+      }
+    });
+
+  document
+    .getElementById("btn-load-key")
+    .addEventListener("click", function () {
+      fetch("/api/public-key")
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.content) {
+            document.getElementById("public-key-area").value = d.content;
+            if (window.showUiToast) {
+              window.showUiToast("Clé publique chargée automatiquement.", "success");
+            }
+          } else {
+            if (window.showUiToast) {
+              window.showUiToast(
+                "Aucune clé publique n'a été trouvée. Générez d'abord une paire RSA dans l'écran \"Clés RSA\", puis réessayez.",
+                "danger",
+              );
+            }
+          }
+        });
+    });
+</script>
+{% endblock %}
